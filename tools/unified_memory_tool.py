@@ -1,8 +1,9 @@
-"""Unified memory gateway tools for Karl's shared memory setup.
+"""Gitmas Memory gateway tools for Karl's shared memory setup.
 
-These tools are intentionally a thin HTTP client.  The memory logic lives in the
-standalone gateway (Claude config repo), not in Hermes, so Claude Code, Hermes,
-Codex, Pi, and scripts can share one backend contract.
+These tools are intentionally a thin HTTP client. Storage/search logic lives in
+the local Gitmas Memory gateway; UnifiedMemory is the internal engine behind
+that gateway. Claude Code, Hermes, Codex, Pi, and scripts share one backend
+contract.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from urllib.request import Request, urlopen
 from tools.registry import registry
 
 DEFAULT_BASE_URL = "http://127.0.0.1:8765"
-DEFAULT_TOKEN_FILE = os.path.expanduser("~/.claude/memory-server/http.token")
+DEFAULT_TOKEN_FILE = os.path.expanduser("~/.claude/memory-server/http.token")  # legacy fallback; prefer GITMAS_* env/token paths
 DEFAULT_AGENT = "hermes"
 DEFAULT_SOURCE = "hermes-cli"
 DEFAULT_USER_ID = "karl"
@@ -46,20 +47,35 @@ def _read_token_file(path: str) -> str:
 
 
 def load_config() -> UnifiedMemoryConfig:
-    token_file = os.environ.get("UNIFIED_MEMORY_HTTP_TOKEN_FILE", DEFAULT_TOKEN_FILE)
-    token = os.environ.get("UNIFIED_MEMORY_HTTP_TOKEN", "").strip() or _read_token_file(token_file)
-    timeout_raw = os.environ.get("UNIFIED_MEMORY_HTTP_TIMEOUT", str(DEFAULT_TIMEOUT))
+    token_file = (
+        os.environ.get("GITMAS_MEMORY_HTTP_TOKEN_FILE")
+        or os.environ.get("GITMAS_HTTP_TOKEN_FILE")
+        or os.environ.get("UNIFIED_MEMORY_HTTP_TOKEN_FILE")
+        or DEFAULT_TOKEN_FILE
+    )
+    token = (
+        os.environ.get("GITMAS_MEMORY_HTTP_TOKEN", "").strip()
+        or os.environ.get("GITMAS_HTTP_TOKEN", "").strip()
+        or os.environ.get("UNIFIED_MEMORY_HTTP_TOKEN", "").strip()
+        or _read_token_file(token_file)
+    )
+    timeout_raw = os.environ.get("GITMAS_MEMORY_HTTP_TIMEOUT", os.environ.get("UNIFIED_MEMORY_HTTP_TIMEOUT", str(DEFAULT_TIMEOUT)))
     try:
         timeout = float(timeout_raw)
     except ValueError:
         timeout = float(DEFAULT_TIMEOUT)
     return UnifiedMemoryConfig(
-        base_url=os.environ.get("UNIFIED_MEMORY_HTTP_URL", DEFAULT_BASE_URL).rstrip("/"),
+        base_url=(
+            os.environ.get("GITMAS_MEMORY_HTTP_URL")
+            or os.environ.get("GITMAS_HTTP_URL")
+            or os.environ.get("UNIFIED_MEMORY_HTTP_URL")
+            or DEFAULT_BASE_URL
+        ).rstrip("/"),
         token=token,
-        agent=os.environ.get("UNIFIED_MEMORY_AGENT", DEFAULT_AGENT),
-        source=os.environ.get("UNIFIED_MEMORY_SOURCE", DEFAULT_SOURCE),
-        user_id=os.environ.get("UNIFIED_MEMORY_USER_ID", DEFAULT_USER_ID),
-        device_id=os.environ.get("UNIFIED_MEMORY_DEVICE_ID", DEFAULT_DEVICE_ID),
+        agent=os.environ.get("GITMAS_AGENT_ID", os.environ.get("UNIFIED_MEMORY_AGENT", DEFAULT_AGENT)),
+        source=os.environ.get("GITMAS_SOURCE", os.environ.get("UNIFIED_MEMORY_SOURCE", DEFAULT_SOURCE)),
+        user_id=os.environ.get("GITMAS_USER_ID", os.environ.get("UNIFIED_MEMORY_USER_ID", DEFAULT_USER_ID)),
+        device_id=os.environ.get("GITMAS_DEVICE_ID", os.environ.get("UNIFIED_MEMORY_DEVICE_ID", DEFAULT_DEVICE_ID)),
         timeout=timeout,
     )
 
@@ -90,7 +106,7 @@ def _call_gateway(method: str, path: str, payload: dict[str, Any] | None = None)
         return {
             "ok": False,
             "error": "missing_token",
-            "message": "Set UNIFIED_MEMORY_HTTP_TOKEN or create ~/.claude/memory-server/http.token",
+            "message": "Set GITMAS_MEMORY_HTTP_TOKEN / GITMAS_HTTP_TOKEN, or create ~/.gitmas/memory-server/http.token / ~/.claude/memory-server/http.token",
         }
 
     body = None if payload is None else json.dumps(payload).encode("utf-8")
@@ -143,7 +159,7 @@ def unified_memory_store(
     scope: str = "project",
     visibility: str = "all",
 ) -> str:
-    """Store a cross-agent memory through the local unified memory gateway."""
+    """Store a cross-agent memory through the local Gitmas Memory gateway."""
     payload = _identity({
         "content": content,
         "description": description or content[:120],
@@ -165,7 +181,7 @@ def unified_memory_search(
     min_score: float = 0.0,
     chronological: bool | None = None,
 ) -> str:
-    """Search cross-agent memories through the local unified memory gateway."""
+    """Search cross-agent memories through the local Gitmas Memory gateway."""
     payload = _identity({
         "query": query,
         "limit": limit,
@@ -198,10 +214,10 @@ def unified_memory_recent(
 UNIFIED_MEMORY_STORE_SCHEMA = {
     "name": "unified_memory_store",
     "description": (
-        "Store durable cross-agent memory in Karl's shared UnifiedMemory gateway. "
+        "Store durable cross-agent memory in Karl's Gitmas Memory gateway. "
         "Use for project facts, handoffs, decisions, feedback, and information "
         "that Claude Code/Hermes/Codex/Pi should all be able to retrieve. This "
-        "does not replace Hermes' built-in profile memory; it writes to the shared memory brain."
+        "does not replace Hermes' built-in profile memory; it writes to Gitmas Memory."
     ),
     "parameters": {
         "type": "object",
@@ -220,7 +236,7 @@ UNIFIED_MEMORY_STORE_SCHEMA = {
 
 UNIFIED_MEMORY_SEARCH_SCHEMA = {
     "name": "unified_memory_search",
-    "description": "Search Karl's shared cross-agent UnifiedMemory gateway using natural language.",
+    "description": "Search Karl's shared cross-agent Gitmas Memory gateway using natural language.",
     "parameters": {
         "type": "object",
         "properties": {
@@ -238,7 +254,7 @@ UNIFIED_MEMORY_SEARCH_SCHEMA = {
 
 UNIFIED_MEMORY_RECENT_SCHEMA = {
     "name": "unified_memory_recent",
-    "description": "List newest shared UnifiedMemory entries deterministically, optionally filtered by project/type/scope.",
+    "description": "List newest Gitmas Memory entries deterministically, optionally filtered by project/type/scope.",
     "parameters": {
         "type": "object",
         "properties": {
@@ -264,7 +280,7 @@ registry.register(
         visibility=args.get("visibility", "all"),
     ),
     check_fn=check_requirements,
-    description="Store durable cross-agent shared memory via local UnifiedMemory HTTP gateway",
+    description="Store durable cross-agent shared memory via local Gitmas Memory HTTP gateway",
     emoji="🧠",
 )
 
@@ -282,7 +298,7 @@ registry.register(
         chronological=args.get("chronological"),
     ),
     check_fn=check_requirements,
-    description="Search durable cross-agent shared memory via local UnifiedMemory HTTP gateway",
+    description="Search durable cross-agent shared memory via local Gitmas Memory HTTP gateway",
     emoji="🧠",
 )
 
@@ -297,6 +313,6 @@ registry.register(
         scope=args.get("scope"),
     ),
     check_fn=check_requirements,
-    description="List recent durable cross-agent memories via local UnifiedMemory HTTP gateway",
+    description="List recent durable cross-agent memories via local Gitmas Memory HTTP gateway",
     emoji="🧠",
 )

@@ -48,7 +48,7 @@ _HERMES_CORE_TOOLS = [
     "text_to_speech",
     # Planning & memory
     "todo", "memory",
-    # Karl's cross-agent UnifiedMemory gateway (gated on local token file)
+    # Karl's cross-agent Gitmas Memory gateway (gated on local token file)
     "unified_memory_store", "unified_memory_search", "unified_memory_recent",
     # Session history search
     "session_search",
@@ -177,7 +177,7 @@ TOOLSETS = {
     },
 
     "unified_memory": {
-        "description": "Karl's shared cross-agent UnifiedMemory gateway (Claude Code/Hermes/Codex/Pi)",
+        "description": "Karl's shared cross-agent Gitmas Memory gateway (Claude Code/Hermes/Codex/Pi)",
         "tools": ["unified_memory_store", "unified_memory_search", "unified_memory_recent"],
         "includes": []
     },
